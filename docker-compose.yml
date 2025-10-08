@@ -1,0 +1,32 @@
+version: "3.8"
+services:
+  app:
+    build: .
+    container_name: stm32-extractor-app
+    env_file: .env
+    volumes:
+      - ./data:/workspace/data:ro
+      - ./output:/workspace/output
+      - ./app:/workspace/app
+    command: ["python", "-m", "app.cli", "extract", "--pdf", "${PDF_PATH}", "--out", "${OUTPUT_DIR}", "--pages", "${PAGES}"]
+    tty: true
+    stdin_open: true
+    shm_size: '1gb'
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+
+  jupyter:
+    build: .
+    container_name: stm32-extractor-notebook
+    env_file: .env
+    volumes:
+      - ./data:/workspace/data
+      - ./notebooks:/workspace/notebooks
+      - ./app:/workspace/app
+      - ./output:/workspace/output
+    ports:
+      - "8888:8888"
+    command: ["jupyter", "lab", "--ip=0.0.0.0", "--no-browser", "--allow-root", "--NotebookApp.token=''"]
+    shm_size: '1gb'
