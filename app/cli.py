@@ -1,6 +1,6 @@
 import argparse
 from app import config
-from app.utils import ensure_dir, normalize_bbox_pdf_to_image
+from app.utils import ensure_dir,  normalize_bbox_pdf_to_image, normalize_camelot_bbox_to_image
 from app.parse import reconstruct_table_df
 from app.ocr import ocr_image_to_cells
 from app.detect import TableRegion, Cell
@@ -15,6 +15,7 @@ def camelot_extract(pdf_path: str, pages: str = '1-1'):
     regions = []
     try:
         tables = camelot.read_pdf(pdf_path, pages=pages, flavor='lattice')
+        print(f"Number of tables extracted with camelot: {len(tables)}")
         for t in tables:
             page = int(t.page)
             try:
@@ -87,13 +88,20 @@ def extract_and_export(pdf_path: str, out_dir: str, pages: str):
     predicted = []
     with pdfplumber.open(pdf_path) as doc:
         for r in camelot_regions:
-            pg = doc.pages[r.page-1]
+            pg = doc.pages[r.page - 1]
             page_h = pg.height
-            # normalize pdf bbox into image coords for comparability
-            x0, y0, x1, y1 = r.bbox
-            # camelot._bbox has left, top, right, bottom in PDF coords; ensure tuple format
-            tb = (x0, page_h - y1, x1, page_h - y0)
-            predicted.append(TableRegion(page=r.page, bbox=tb, cells=r.cells, metadata=r.metadata))
+
+            # Camelot bbox = (x1, y1, x2, y2) where origin is bottom-left but y1>y2
+            x0, y_top, x1, y_bottom = r.bbox
+
+            # Convert to image coordinates (top-left origin)
+            # Invert Y relative to page height
+            y0_img = page_h - y_top     # top of table
+            y1_img = page_h - y_bottom  # bottom of table
+
+            # Construct normalized bbox
+            bbox_img = normalize_camelot_bbox_to_image(r.bbox, page_h)
+            predicted.append(TableRegion(page=r.page, bbox=bbox_img, cells=r.cells, metadata=r.metadata))
     # append OCR derived regions (already in image coords)
     predicted.extend(ocr_regions)
     return predicted
